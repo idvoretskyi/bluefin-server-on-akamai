@@ -1,0 +1,37 @@
+name: e2e
+# Live test on Akamai Cloud (costs a few cents). Manual only; needs a
+# LINODE_TOKEN repository secret (Linodes RW + Images RW).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Bluefin Server release (default latest)
+        default: latest
+      region:
+        description: Linode region (must offer Metadata)
+        default: us-ord
+permissions:
+  contents: read
+concurrency: e2e
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      LINODE_TOKEN: ${{ secrets.LINODE_TOKEN }}
+      BLUEFIN_VERSION: ${{ inputs.version }}
+      E2E_REGION: ${{ inputs.region }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2
+      - run: pipx install linode-cli
+      - name: throwaway SSH key
+        run: |
+          ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/k"
+          echo "SSH_KEY=$RUNNER_TEMP/k" >> "$GITHUB_ENV"
+          echo "SSH_AUTHORIZED_KEY=$(cat "$RUNNER_TEMP/k.pub")" >> "$GITHUB_ENV"
+      - run: scripts/e2e-linode.sh
+      - name: cleanup stragglers
+        if: always()
+        run: scripts/e2e-cleanup.sh

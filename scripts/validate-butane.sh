@@ -24,5 +24,16 @@ for f in "${REPO_ROOT}"/butane/overlays/*.bu "${REPO_ROOT}"/butane/overlays/serv
   jq -n --slurpfile base "$base" --slurpfile overlay "${BUILD_DIR}/validate-overlay.json" \
     -f "${SCRIPT_DIR}/lib/merge-ignition.jq" >/dev/null || die "merge failed: $f"
   log "overlay OK: $(basename "$f")"
+  # Combined with the state disk, as a real deployment does.
+  if [ "$(basename "$f")" != state-disk.bu ]; then
+    jq -n --slurpfile base "$base" --slurpfile overlay "${BUILD_DIR}/validate-overlay.json" \
+      -f "${SCRIPT_DIR}/lib/merge-ignition.jq" > "${BUILD_DIR}/validate-combined.json"
+    compile_butane "${REPO_ROOT}/butane/overlays/state-disk.bu" "${BUILD_DIR}/validate-state.json"
+    jq -n --slurpfile base "${BUILD_DIR}/validate-combined.json" --slurpfile overlay "${BUILD_DIR}/validate-state.json" \
+      -f "${SCRIPT_DIR}/lib/merge-ignition.jq" > "${BUILD_DIR}/validate-both.json" || die "state-disk + $(basename "$f") failed"
+    jq -e '(.storage.disks|length) >= 1 and ([.systemd.units[].name]|index("var.mount")) != null
+           and ([.systemd.units[].name]|index("sshd.service")) != null' "${BUILD_DIR}/validate-both.json" >/dev/null \
+      || die "state-disk + $(basename "$f"): essentials lost in the merge"
+  fi
 done
 log "butane validation passed"

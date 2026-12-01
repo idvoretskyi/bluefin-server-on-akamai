@@ -38,14 +38,19 @@ ssh: ## SSH into the instance as root
 	cd $(TOFU_DIR) && $$($(TOFU) output -raw ssh_command)
 
 .PHONY: validate
-validate: ## Offline: tofu fmt/validate, shellcheck, butane
+validate: ## Offline: tofu fmt/validate, shellcheck, jq merge tests, butane
 	cd $(TOFU_DIR) && $(TOFU) fmt -check && $(TOFU) init -backend=false >/dev/null && $(TOFU) validate
-	shellcheck scripts/*.sh scripts/lib/*.sh
+	shellcheck -x scripts/*.sh scripts/lib/*.sh bootdisk/*.sh
+	scripts/test-merge.sh
 	scripts/validate-butane.sh
 
 .PHONY: e2e
 e2e: ## Live deploy-assert-destroy against a real Linode (ARGS=--keep to keep)
 	scripts/e2e-linode.sh $(ARGS)
+
+.PHONY: e2e-destroy
+e2e-destroy: ## Delete leftover bluefin-e2e-* Linodes and images
+	scripts/e2e-cleanup.sh
 
 .PHONY: clean
 clean:

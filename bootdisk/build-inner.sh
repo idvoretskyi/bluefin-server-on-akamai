@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs inside the bootdisk container (or natively with the same tools).
-# Inputs (env): UKI, DDI_URL, OUT, [EXTRA_INITRD], [IGNITION_B64]
+# Inputs (env): UKI, DDI_URL, OUT, [EXTRA_INITRD], [IGNITION_B64],
+#               [PLATFORM_CRED] (default "linode"; empty omits the opt-in)
 # Builds a BIOS-bootable raw disk: MBR + one FAT32 partition + syslinux + the
 # netboot UKI's kernel and initrd, booted with the UKI's own cmdline whose
 # rd.systemd.pull points at the release's DDI.
@@ -22,6 +23,12 @@ esac
 cmd="$(printf '%s' "$cmd" | sed -E "s#,bootorigin:rootdisk:[^ ]+#:rootdisk:${DDI_URL}#")"
 # Lish is a virtual serial line: ttyS0 first so it is /dev/console.
 cmd="$(printf '%s' "$cmd" | sed -E 's# console=tty0##; s#console=ttyS0,115200#console=tty0 console=ttyS0,115200#')"
+# Opt in to the Linode Metadata source for Ignition (bluefin-ignition-credentials).
+# On BIOS this command line is unsigned: this disk is the trust root.
+platform="${PLATFORM_CRED-linode}"
+if [ -n "$platform" ]; then
+  cmd="$cmd systemd.set_credential=bluefin.ignition.platform:${platform}"
+fi
 if [ -n "${IGNITION_B64:-}" ]; then
   cmd="$cmd systemd.set_credential_binary=ignition.config:${IGNITION_B64}"
 fi

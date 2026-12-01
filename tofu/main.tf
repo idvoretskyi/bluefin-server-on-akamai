@@ -5,6 +5,9 @@
 # off) so Linode never touches the UKI/systemd-boot setup. The Ignition config
 # travels in metadata.user_data; the node reads it from the Metadata service.
 
+# The API requires a root password for a disk made from an image. Root login is
+# key-only (Ignition sets the key; the image ships no usable password), so this
+# value is never used; keep it random rather than predictable.
 resource "random_password" "root" {
   length  = 32
   special = true

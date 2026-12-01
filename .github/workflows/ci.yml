@@ -10,19 +10,45 @@ jobs:
   shellcheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - run: shellcheck scripts/*.sh scripts/lib/*.sh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: shellcheck -x scripts/*.sh scripts/lib/*.sh bootdisk/*.sh
   tofu:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: opentofu/setup-opentofu@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2
       - run: tofu -chdir=tofu fmt -check -recursive
       - run: |
           tofu -chdir=tofu init -backend=false
           tofu -chdir=tofu validate
   butane:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
-      - run: scripts/validate-butane.sh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: scripts/test-merge.sh
+      - name: fetch the server's Butane templates and merge each onto the base
+        run: |
+          scripts/fetch-overlays.sh
+          scripts/validate-butane.sh
+  bootdisk:
+    # Builds the real boot disk for the latest release (no upload, no cost) and
+    # checks what the node will see: the pull URL, the opt-in, a BIOS MBR.
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: scripts/build-bootdisk.sh
+      - name: inspect the disk
+        run: |
+          set -euo pipefail
+          img="$(ls build/bluefin-server-akamai-boot_*.img)"
+          [ "$(head -c 512 "$img" | tail -c 2 | xxd -p)" = 55aa ] || { echo "no MBR signature"; exit 1; }
+          sudo apt-get install -y -qq mtools >/dev/null
+          cfg="$(MTOOLS_SKIP_CHECK=1 mcopy -i "$img@@1048576" ::syslinux.cfg -)"
+          echo "$cfg"
+          grep -q 'bluefin.ignition.platform:linode' <<<"$cfg"
+          grep -q 'rd.systemd.pull=raw,machine,verify=signature,blockdev:rootdisk:https://' <<<"$cfg"
+          grep -q 'INITRD initrd.img,akamai.img' <<<"$cfg"

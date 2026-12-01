@@ -140,3 +140,13 @@ sed_inplace() {
     die "sed_inplace failed on ${file}"
   fi
 }
+
+# ensure_linode_token — export LINODE_TOKEN for OpenTofu: the environment/.env
+# value, else the token linode-cli already holds (never printed).
+ensure_linode_token() {
+  if [ -z "${LINODE_TOKEN:-}" ] && [ -r "${HOME}/.config/linode-cli" ]; then
+    LINODE_TOKEN="$(sed -n 's/^token *= *//p' "${HOME}/.config/linode-cli" | head -n1)"
+  fi
+  need_var LINODE_TOKEN
+  export LINODE_TOKEN
+}
